@@ -131,12 +131,21 @@ class AutoSPICEAuditor:
         """Uses Gemini to evaluate software requirement quality against ASPICE standards."""
         if not self.client:
             # Fall back to mock response for demo usability
-            return MOCK_GEMINI_EVALUATIONS.get(req_id, {
+            mock_eval = MOCK_GEMINI_EVALUATIONS.get(req_id, {
                 "status": "Compliant",
                 "defect_type": "None",
                 "explanation": "Requirement is clear and structured.",
                 "suggested_rewrite": ""
             })
+            # If the description has been updated to the healed version, mark as compliant
+            if mock_eval.get("status") == "Non-Compliant" and desc == mock_eval.get("suggested_rewrite"):
+                return {
+                    "status": "Compliant",
+                    "defect_type": "None",
+                    "explanation": "Self-healed requirement is clear, measurable, and testable.",
+                    "suggested_rewrite": ""
+                }
+            return mock_eval
             
         prompt = f"""
         Evaluate the following automotive software requirement (from a Confluence page) for compliance with the ASPICE SWE.1 standard (Requirements Analysis).
@@ -184,8 +193,8 @@ class AutoSPICEAuditor:
         if not self.client:
             # Return a default recommendation
             if orphaned_id == "LKA_SWR_005":
-                return "This requirement appears to be out of scope for Lane Keep Assist. Recommend moving to a body controller space."
-            return f"Recommend linking to SYS_REQ_002 based on LKA steering correction context."
+                return {"parent_id": "None", "rationale": "This requirement appears to be out of scope for Lane Keep Assist. Recommend moving to a body controller space."}
+            return {"parent_id": "SYS_REQ_002", "rationale": "Recommend linking to SYS_REQ_002 based on LKA steering correction context."}
 
         options_str = "\n".join([f"- {opt['id']}: {opt['text']}" for opt in parent_options])
         prompt = f"""

@@ -94,6 +94,24 @@ if 'confluence_data' not in st.session_state:
 auditor = AutoSPICEAuditor()
 data = st.session_state.confluence_data
 
+def run_audit_engine():
+    # Graph & Traceability Audit
+    G, findings = auditor.audit_traceability(data)
+    st.session_state.traceability_findings = findings
+    st.session_state.traceability_graph = G
+    
+    # Quality Audit for each SWE_REQ
+    qual_res = {}
+    for req in data["software_requirements"]:
+        # If already healed in session, audit the healed description
+        current_desc = st.session_state.healed_requirements.get(req["id"], req["text"])
+        res = auditor.evaluate_requirement_quality(req["id"], req["title"], current_desc)
+        qual_res[req["id"]] = res
+        
+    st.session_state.quality_results = qual_res
+    st.session_state.audit_run = True
+    st.session_state.last_graph = G
+
 # ----------------- SIDEBAR CONTROLS -----------------
 st.sidebar.markdown("### 🚗 AutoSPICE-Guard Engine")
 st.sidebar.info("Designed for the Kaggle Capstone: Agents for Business Track.")
@@ -116,22 +134,7 @@ else:
 st.sidebar.markdown("---")
 if st.sidebar.button("🔍 Run ASPICE Audit", type="primary", use_container_width=True):
     with st.spinner("Analyzing traceability and auditing software requirements quality..."):
-        # Graph & Traceability Audit
-        G, findings = auditor.audit_traceability(data)
-        st.session_state.traceability_findings = findings
-        st.session_state.traceability_graph = G
-        
-        # Quality Audit for each SWE_REQ
-        qual_res = {}
-        for req in data["software_requirements"]:
-            # If already healed in session, audit the healed description
-            current_desc = st.session_state.healed_requirements.get(req["id"], req["text"])
-            res = auditor.evaluate_requirement_quality(req["id"], req["title"], current_desc)
-            qual_res[req["id"]] = res
-            
-        st.session_state.quality_results = qual_res
-        st.session_state.audit_run = True
-        st.session_state.last_graph = G
+        run_audit_engine()
         st.success("Audit complete!")
 
 # Download PDF Report Button (Only shown after audit is run)
@@ -350,6 +353,8 @@ else:
                             st.success(f"Updated live Confluence page ID {req['source_page_id']}!")
                         else:
                             st.success(f"Mock Confluence page ID {req['source_page_id']} updated locally!")
+                        # Re-run audit to update session state metrics before UI rerenders
+                        run_audit_engine()
                         st.rerun()
                 with btn_col2:
                     st.caption("Rewrites the requirement body content to be precise, measurable, and testable matching ISO 26262/ASPICE rules.")
@@ -374,6 +379,8 @@ else:
                         for idx, r in enumerate(data["software_requirements"]):
                             if r["id"] == o["id"]:
                                 data["software_requirements"][idx]["traceability"].append(rec.get("parent_id"))
+                        # Re-run audit to update session state metrics before UI rerenders
+                        run_audit_engine()
                         st.success(f"Added link: {o['id']} -> {rec.get('parent_id')}!")
                         st.rerun()
             else:
